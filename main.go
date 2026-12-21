@@ -38,9 +38,11 @@ input directory they came from.
 Every written file is re-read and validated with the official reader rules.
 
 -to nitro: only JSON asset bundles convert (JSON entries plus png/gif/jpeg
-images); official XML libraries are rejected. A "documentClass" equal to the
-bundle name is removed again, and every entry is stored zlib-compressed as
-the Nitro renderer expects. Every written file is re-read and checked.
+images); official XML libraries are rejected. Binary palette entries that
+only repeat a JSON palette (as in Habbo's pet bundles) are left out. A
+"documentClass" equal to the bundle name is removed again, and every entry is
+stored zlib-compressed as the Nitro renderer expects. Every written file is
+re-read and checked.
 
 Outputs newer than their input are skipped unless -force is given.
 

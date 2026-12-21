@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -31,6 +32,7 @@ func convertHab(src []byte, baseName string) (*conversion, error) {
 	if err != nil {
 		return nil, err
 	}
+	b.Entries = withoutPaletteCopies(b)
 	if err := checkJSONAssetBundle(b); err != nil {
 		return nil, err
 	}
@@ -61,6 +63,58 @@ func convertHab(src []byte, baseName string) (*conversion, error) {
 		return nil, fmt.Errorf("verification failed: %w", err)
 	}
 	return &conversion{Name: name, Entries: entries, Out: nitro}, nil
+}
+
+// withoutPaletteCopies returns the entries minus binary palettes whose bytes
+// are exactly the "rgb" of a JSON palette with that "source", as Habbo's pet
+// bundles store them. The JSON already carries them, and the .nitro reader
+// would treat a binary entry as a texture.
+func withoutPaletteCopies(b *habBundle) []habEntry {
+	jsonPalettes := map[string][]byte{}
+	for _, e := range b.Entries {
+		if e.MimeType != "application/json" {
+			continue
+		}
+		var asset struct {
+			Palettes map[string]struct {
+				Source string  `json:"source"`
+				RGB    [][]int `json:"rgb"`
+			} `json:"palettes"`
+		}
+		if json.Unmarshal(b.Files[e.Name], &asset) != nil {
+			continue
+		}
+		for _, p := range asset.Palettes {
+			if rgb, ok := rgbBytes(p.RGB); ok && p.Source != "" {
+				jsonPalettes[p.Source] = rgb
+			}
+		}
+	}
+	kept := make([]habEntry, 0, len(b.Entries))
+	for _, e := range b.Entries {
+		rgb, ok := jsonPalettes[e.Name]
+		if ok && e.MimeType == "application/octet-stream" && bytes.Equal(b.Files[e.Name], rgb) {
+			continue
+		}
+		kept = append(kept, e)
+	}
+	return kept
+}
+
+func rgbBytes(colors [][]int) ([]byte, bool) {
+	out := make([]byte, 0, len(colors)*3)
+	for _, c := range colors {
+		if len(c) != 3 {
+			return nil, false
+		}
+		for _, v := range c {
+			if v < 0 || v > 255 {
+				return nil, false
+			}
+			out = append(out, byte(v))
+		}
+	}
+	return out, true
 }
 
 // checkJSONAssetBundle accepts only what the Nitro renderer can load: plain
