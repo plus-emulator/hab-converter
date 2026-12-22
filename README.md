@@ -88,6 +88,17 @@ Input extension matching is case-insensitive. Existing outputs newer than their 
 
 Exit codes are `0` for success, `1` if any conversion or inspection fails, and `2` for invalid command-line arguments.
 
+### Add missing names to Habbo's `.hab` files
+
+Newer Habbo `.hab` files have a `documentClass` but no `name` in their JSON. The renderer finds a bundle by its `name`, so such a file downloads but never loads. Both directions add the bundle name when it is missing. To repair a `.hab`, convert it to `.nitro` and back:
+
+```bash
+./hab-converter -to nitro -o nitro-assets/ habbo-assets/
+./hab-converter -o hab-assets/ nitro-assets/
+```
+
+Pet bundles lose their binary palette copies this way, as described under [HAB to Nitro](#hab-to-nitro).
+
 ## Conversion details
 
 When converting to HAB, JSON entries missing `documentClass` receive one derived from the asset name, inserted before `spritesheet` when present. An existing `documentClass` is preserved. Other entries retain their decoded contents. The resulting bundle is decoded again and checked against the intended entries before it is written.

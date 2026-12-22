@@ -44,7 +44,7 @@ func convertHab(src []byte, baseName string) (*conversion, error) {
 	for i, e := range b.Entries {
 		data, stream := b.Files[e.Name], b.Streams[e.Name]
 		if e.MimeType == "application/json" {
-			out, err := stripDocumentClass(data, name)
+			out, err := nitroAssetJSON(data, name)
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", e.Name, err)
 			}
