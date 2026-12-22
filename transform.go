@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 )
 
 // jsonMember is one top-level member of a JSON object with its key kept as
@@ -22,7 +23,7 @@ type jsonMember struct {
 // files have it. Keys keep their order and values keep their bytes; an
 // existing documentClass is left alone. The class name is the object's
 // "name" string, or fallbackName when that is missing or empty; it is
-// returned alongside the output.
+// returned alongside the output, and withName makes sure the object has it.
 func transformAssetJSON(src []byte, fallbackName string) ([]byte, string, error) {
 	members, err := splitObject(src)
 	if err != nil {
@@ -52,17 +53,22 @@ func transformAssetJSON(src []byte, fallbackName string) ([]byte, string, error)
 		dc := jsonMember{RawKey: []byte(`"documentClass"`), Key: "documentClass", Value: value}
 		members = append(members[:insertAt], append([]jsonMember{dc}, members[insertAt:]...)...)
 	}
-
-	return joinObject(members, len(src)+len(name)+20), name, nil
+	if members, err = withName(members, name); err != nil {
+		return nil, "", err
+	}
+	return joinObject(members, len(src)+2*len(name)+30), name, nil
 }
 
-// stripDocumentClass reverses transformAssetJSON: it returns the compact
+// nitroAssetJSON reverses transformAssetJSON: it returns the compact
 // object without top-level "documentClass" members whose value is the
 // bundle name or the object's own "name" (what .hab adds). Any other
-// documentClass is kept.
-func stripDocumentClass(src []byte, bundleName string) ([]byte, error) {
+// documentClass is kept. An object without a "name" gets the bundle name.
+func nitroAssetJSON(src []byte, bundleName string) ([]byte, error) {
 	members, err := splitObject(src)
 	if err != nil {
+		return nil, err
+	}
+	if members, err = withName(members, bundleName); err != nil {
 		return nil, err
 	}
 	jsonName := stringMember(members, "name")
@@ -76,7 +82,30 @@ func stripDocumentClass(src []byte, bundleName string) ([]byte, error) {
 		}
 		kept = append(kept, m)
 	}
-	return joinObject(kept, len(src)), nil
+	return joinObject(kept, len(src)+len(bundleName)+10), nil
+}
+
+// withName returns the members with a "name" of the given value when they
+// have none: before "documentClass", else before "spritesheet", else at the
+// end. The renderer registers a bundle under this name, and some official
+// .hab files only have a documentClass.
+func withName(members []jsonMember, name string) ([]jsonMember, error) {
+	if stringMember(members, "name") != "" {
+		return members, nil
+	}
+	value, err := marshalJSON(name)
+	if err != nil {
+		return nil, err
+	}
+	members = slices.DeleteFunc(members, func(m jsonMember) bool { return m.Key == "name" })
+	at := len(members)
+	for _, key := range []string{"documentClass", "spritesheet"} {
+		if i := slices.IndexFunc(members, func(m jsonMember) bool { return m.Key == key }); i >= 0 {
+			at = i
+			break
+		}
+	}
+	return slices.Insert(members, at, jsonMember{RawKey: []byte(`"name"`), Key: "name", Value: value}), nil
 }
 
 // stringMember returns the string value of the last member named key, or

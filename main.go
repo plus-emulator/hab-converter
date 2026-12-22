@@ -33,6 +33,9 @@ Inputs are files or directories, searched recursively (case-insensitive) for
 written next to its input; with -o, files keep their path relative to the
 input directory they came from.
 
+Newer Habbo .hab files have no "name" in their JSON, but the renderer finds a
+bundle by it. Both directions add the bundle name when it is missing.
+
 -to hab: each JSON entry gets "documentClass" (its "name") inserted before
 "spritesheet", like the official files; other entries are copied unchanged.
 Every written file is re-read and validated with the official reader rules.

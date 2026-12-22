@@ -38,18 +38,21 @@ func TestHabToNitroRoundTrip(t *testing.T) {
 	}
 }
 
-func TestStripDocumentClass(t *testing.T) {
+func TestNitroAssetJSON(t *testing.T) {
 	tests := []struct {
 		name, in, bundle, want string
 	}{
 		{"equal to name", `{"name":"a","documentClass":"a","spritesheet":{}}`, "a", `{"name":"a","spritesheet":{}}`},
-		{"equal to bundle name only", `{"type":"fx","documentClass":"fx_1"}`, "fx_1", `{"type":"fx"}`},
+		{"no name", `{"assets":{},"documentClass":"fx_1","spritesheet":{}}`, "fx_1", `{"assets":{},"name":"fx_1","spritesheet":{}}`},
+		{"no name or spritesheet", `{"type":"fx","documentClass":"fx_1"}`, "fx_1", `{"type":"fx","name":"fx_1"}`},
+		{"empty name", `{"name":"","documentClass":"fx_1"}`, "fx_1", `{"name":"fx_1"}`},
+		{"other name kept", `{"name":"a","spritesheet":{}}`, "b", `{"name":"a","spritesheet":{}}`},
 		{"different value kept", `{"name":"a","documentClass":"Custom","spritesheet":{}}`, "a", `{"name":"a","documentClass":"Custom","spritesheet":{}}`},
 		{"non-string kept", `{"name":"a","documentClass":1}`, "a", `{"name":"a","documentClass":1}`},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := stripDocumentClass([]byte(tc.in), tc.bundle)
+			got, err := nitroAssetJSON([]byte(tc.in), tc.bundle)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -57,6 +60,44 @@ func TestStripDocumentClass(t *testing.T) {
 				t.Fatalf("\n got %s\nwant %s", got, tc.want)
 			}
 		})
+	}
+}
+
+// Newer Habbo bundles have only a documentClass. The renderer stores a bundle
+// under its JSON "name", so both formats must carry one.
+func TestBundleWithoutANameGetsOneInBothFormats(t *testing.T) {
+	png := []byte(strings.Repeat("pixels ", 200))
+	hab, err := writeHab("hat_U_sauna", []fileEntry{
+		{Name: "hat_U_sauna.json", Data: []byte(`{"assets":{"h_1":{"x":1}},"documentClass":"hat_U_sauna","spritesheet":{}}`)},
+		{Name: "hat_U_sauna.png", Data: png},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	nitro, err := convertHab(hab, "hat_U_sauna")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := readNitro(nitro.Out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := string(files[0].Data), `{"assets":{"h_1":{"x":1}},"name":"hat_U_sauna","spritesheet":{}}`; got != want {
+		t.Errorf("nitro JSON\n got %s\nwant %s", got, want)
+	}
+	back, err := convertNitro(nitro.Out, "hat_U_sauna")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := readHab(back.Out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := string(b.Files["hat_U_sauna.json"]), `{"assets":{"h_1":{"x":1}},"name":"hat_U_sauna","documentClass":"hat_U_sauna","spritesheet":{}}`; got != want {
+		t.Errorf("hab JSON\n got %s\nwant %s", got, want)
+	}
+	if !bytes.Equal(files[1].Data, png) || !bytes.Equal(b.Files["hat_U_sauna.png"], png) {
+		t.Error("image bytes changed")
 	}
 }
 

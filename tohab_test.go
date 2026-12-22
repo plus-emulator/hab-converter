@@ -132,7 +132,7 @@ func TestTransformAssetJSON(t *testing.T) {
 			name:     "appended without spritesheet, fallback name",
 			in:       "\xef\xbb\xbf{ \"type\" : \"fx\", \"k\\u0041\": [1, 2] }",
 			fallback: "fx_1",
-			want:     "{\"type\":\"fx\",\"k\\u0041\":[1,2],\"documentClass\":\"fx_1\"}",
+			want:     "{\"type\":\"fx\",\"k\\u0041\":[1,2],\"name\":\"fx_1\",\"documentClass\":\"fx_1\"}",
 		},
 		{
 			name: "existing documentClass kept",
@@ -202,7 +202,7 @@ func TestGzipWrappedNitro(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, _ := readHab(conv.Out)
-	if got := string(b.Files["fx.json"]); got != `{"type":"effect","documentClass":"fx"}` || b.Name != "fx" {
+	if got := string(b.Files["fx.json"]); got != `{"type":"effect","name":"fx","documentClass":"fx"}` || b.Name != "fx" {
 		t.Fatalf("name %q json %s", b.Name, got)
 	}
 }
