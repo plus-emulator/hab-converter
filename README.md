@@ -60,7 +60,7 @@ You can pass multiple files or directories. With `-o`, each directory's contents
 ./hab-converter -to nitro -o nitro-assets/ hab-assets/
 ```
 
-Only **JSON asset bundles** can be converted to Nitro: at least one `.json` entry, with any remaining entries being PNG, GIF or JPEG images. Official XML-based HAB libraries and bundles with unsupported metadata or entry types are rejected. This is not an XML-to-JSON asset converter.
+Only **JSON asset bundles** can be converted to Nitro: at least one `.json` entry, with any remaining entries being PNG, GIF or JPEG images. Habbo's pet bundles also store each palette as a binary `palette_<n>` entry. When its bytes are exactly the `rgb` of the JSON palette with that `source`, the entry is left out, because the JSON already holds it. Official XML-based HAB libraries and bundles with unsupported metadata or entry types are rejected. This is not an XML-to-JSON asset converter.
 
 ### Inspect a bundle
 

@@ -127,3 +127,52 @@ func TestHabToNitroRejectsNonJSONBundles(t *testing.T) {
 		t.Errorf("manifest metadata: got %v", err)
 	}
 }
+
+// Habbo's pet bundles also store each JSON palette as a raw 768-byte RGB
+// entry next to the JSON. The .nitro reader treats every non-JSON entry as a
+// texture, so those copies must be left out.
+func TestHabToNitroDropsPaletteCopiesOfTheJSON(t *testing.T) {
+	petJSON := `{"name":"dog","palettes":{"0":{"id":0,"source":"palette_0","rgb":[[1,2,3],[250,251,252]]}},` +
+		`"assets":{"dog_32_a_0_0":{"x":1,"y":2},"dog_64_a_0_0":{"x":3,"y":4}},"documentClass":"dog","spritesheet":{}}`
+	png := []byte(strings.Repeat("pixels ", 200))
+	hab, err := writeHab("dog", []fileEntry{
+		{Name: "palette_0", Data: []byte{1, 2, 3, 250, 251, 252}},
+		{Name: "dog.json", Data: []byte(petJSON)},
+		{Name: "dog.png", Data: png},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	conv, err := convertHab(hab, "dog")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := readNitro(conv.Out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 2 || files[0].Name != "dog.json" || files[1].Name != "dog.png" {
+		t.Fatalf("nitro files %v, want dog.json and dog.png", files)
+	}
+	wantJSON := strings.Replace(petJSON, `"documentClass":"dog",`, "", 1)
+	if string(files[0].Data) != wantJSON || !bytes.Equal(files[1].Data, png) {
+		t.Errorf("entries changed:\n got %s\nwant %s", files[0].Data, wantJSON)
+	}
+}
+
+func TestHabToNitroKeepsRejectingOtherBinaryEntries(t *testing.T) {
+	petJSON := []byte(`{"name":"dog","palettes":{"0":{"id":0,"source":"palette_0","rgb":[[1,2,3]]}}}`)
+	cases := map[string]fileEntry{
+		"palette bytes differ from the JSON": {Name: "palette_0", Data: []byte{1, 2, 4}},
+		"no JSON palette uses the entry":     {Name: "palette_1", Data: []byte{1, 2, 3}},
+	}
+	for name, extra := range cases {
+		hab, err := writeHab("dog", []fileEntry{extra, {Name: "dog.json", Data: petJSON}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := convertHab(hab, "dog"); !errors.Is(err, errNotJSONBundle) {
+			t.Errorf("%s: got %v, want %v", name, err, errNotJSONBundle)
+		}
+	}
+}
